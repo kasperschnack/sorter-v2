@@ -146,7 +146,7 @@ bool TMC_UART_Bus::setupComm(long baudrate, uint tx_pin, uint rx_pin) {
  */
 void TMC_UART_Bus::writeRegister(uint8_t address, uint8_t reg, uint32_t value) {
     struct TMC_WRITE_COMMAND cmd;
-    cmd.sync = 0x55; // Sync byte for write
+    cmd.sync = 0x05; // TMC2209 UART sync byte
     cmd.address = address;
     cmd.reg = reg | 0x80; // Set MSB for write
     cmd.data[0] = (value >> 24) & 0xFF;
@@ -171,7 +171,7 @@ void TMC_UART_Bus::writeRegister(uint8_t address, uint8_t reg, uint32_t value) {
 int TMC_UART_Bus::readRegister(uint8_t address, uint8_t reg, uint32_t* value) {
     uart_clear_rx_fifo(_uart); // Flush any stale bytes before starting
     struct TMC_READ_COMMAND cmd;
-    cmd.sync = 0x55; // Sync byte for read
+    cmd.sync = 0x05; // TMC2209 UART sync byte
     cmd.address = address;
     cmd.reg = reg & 0x7F; // Clear MSB for read
     cmd.crc = calcCRC((uint8_t*)&cmd, sizeof(cmd) - 1);

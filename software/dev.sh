@@ -10,6 +10,8 @@
 #   ./dev.sh backend    # full machine backend only
 #   ./dev.sh api        # API-only backend (no controller / hardware)
 #   ./dev.sh frontend   # frontend only
+#   ./dev.sh --host     # expose frontend and backend on all network interfaces
+#   ./dev.sh --host=IP  # expose frontend and backend on a specific interface
 #   ./dev.sh --dump     # also write all output to logs/<datetime>.log
 
 set -euo pipefail
@@ -35,7 +37,14 @@ log() { echo -e "${DIM}[dev]${RESET} $*"; }
 log_err() { echo -e "${RED}[dev]${RESET} $*" >&2; }
 
 cleanup() {
+    # kill 0 below signals this shell as well as its children. Ignore further
+    # shutdown signals before doing that so the trap cannot recursively invoke
+    # cleanup until Bash exhausts its stack and segfaults.
+    if $SHUTTING_DOWN; then
+        return
+    fi
     SHUTTING_DOWN=true
+    trap '' SIGINT SIGTERM
     echo ""
     log "Shutting down..."
     [ -n "$BACKEND_PID" ]  && kill "$BACKEND_PID"  2>/dev/null && log "Stopped backend  (PID $BACKEND_PID)"
@@ -139,8 +148,13 @@ run_frontend() {
         log "${BLUE}Starting frontend...${RESET}"
         (
             cd "$ROOT/sorter/frontend"
-            exec pnpm dev 2>&1 \
-                | sed -u "s/^/${BLUE}[frontend]${RESET} /"
+            if [ -n "$FRONTEND_HOST" ]; then
+                exec pnpm dev --host "$FRONTEND_HOST" 2>&1 \
+                    | sed -u "s/^/${BLUE}[frontend]${RESET} /"
+            else
+                exec pnpm dev 2>&1 \
+                    | sed -u "s/^/${BLUE}[frontend]${RESET} /"
+            fi
         ) &
         FRONTEND_PID=$!
         wait "$FRONTEND_PID" 2>/dev/null || true
@@ -153,10 +167,13 @@ run_frontend() {
 # --- Main ---
 
 DUMP=false
+FRONTEND_HOST=""
 PARSED_ARGS=()
 for arg in "$@"; do
     case "$arg" in
         --dump) DUMP=true ;;
+        --host) FRONTEND_HOST="0.0.0.0" ;;
+        --host=*) FRONTEND_HOST="${arg#--host=}" ;;
         *) PARSED_ARGS+=("$arg") ;;
     esac
 done
@@ -177,6 +194,13 @@ log "${CYAN}LEGO Sorter Dev Runner${RESET}"
 log "Mode: $MODE"
 
 load_env
+
+# Remote browsers connect directly to ports 8000/8001 as well as Vite. Keep
+# the safe loopback defaults unless the caller explicitly requests exposure.
+if [ -n "$FRONTEND_HOST" ]; then
+    export SORTER_API_HOST="$FRONTEND_HOST"
+    export BACKEND_SUPERVISOR_HOST="$FRONTEND_HOST"
+fi
 
 # ADB port forward for Android camera (IP Webcam) — silently skip if no device
 if command -v adb &>/dev/null && adb devices 2>/dev/null | grep -q "device$"; then
