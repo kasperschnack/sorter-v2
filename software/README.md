@@ -87,6 +87,26 @@ Then point `[cameras].carousel` at `http://127.0.0.1:18081/carousel.mjpg`.
 
 `uv` will install Python 3.13 and all dependencies on first run. The `.env` file is loaded automatically.
 
+On Linux with systemd, after installing dependencies and configuring `.env`,
+install persistent development services without administrator privileges:
+
+```bash
+bash systemd/install-user-services.sh
+```
+
+This enables the full backend supervisor and Vite frontend on port 5173,
+restarts them when they exit, and enables user lingering so they run after
+logout and start at boot. Both bind to all network interfaces for LAN access.
+The backend uses the installed Python environment without syncing dependencies.
+If enabling lingering requires administrator authentication, run
+`sudo loginctl enable-linger "$USER"` to finish enabling startup before login.
+
+```bash
+systemctl --user status sorter-backend-dev sorter-ui-dev
+journalctl --user -u sorter-backend-dev -u sorter-ui-dev -f
+systemctl --user stop sorter-backend-dev sorter-ui-dev
+```
+
 On startup the client will:
 1. Discover all connected Pico devices over USB serial
 2. Scan each bus for SorterInterface firmware devices
