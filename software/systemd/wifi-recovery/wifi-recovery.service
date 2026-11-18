@@ -1,0 +1,14 @@
+[Unit]
+Description=Check Wi-Fi gateway and recover sustained connectivity failures
+Wants=NetworkManager.service
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/wifi-recovery
+ExecStart=/usr/local/sbin/wifi-recovery.py
+RuntimeDirectory=wifi-recovery
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=100s
+UMask=0077
