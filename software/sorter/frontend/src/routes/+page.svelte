@@ -855,14 +855,14 @@
 		c_channel_2: 'C-Channel 2',
 		c_channel_3: 'C-Channel 3',
 		carousel: 'Carousel',
-		classification_channel: 'Classification Channel',
+		classification_channel: 'Classification Channel (C4)',
 		classification_top: 'Classification Top',
 		classification_bottom: 'Classification Bottom'
 	};
 
 	function cameraLabel(role: string): string {
 		if (role === 'carousel' && machineSetup === 'classification_channel') {
-			return 'Classification Channel';
+			return 'Classification Channel (C4)';
 		}
 		return CAMERA_LABELS[role] ?? role;
 	}
@@ -899,6 +899,10 @@
 						has_cls_bottom
 					)}
 					<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+						<div class="flex flex-wrap items-center gap-2 border border-border bg-surface px-3 py-2">
+							<span class="mr-auto text-sm font-medium text-text">C-Channel 1 · Bulk feeder</span>
+							<CameraChannelControls stepperKey="c_channel_1" />
+						</div>
 						<div class="flex min-h-0 flex-1 gap-3">
 							<div class="min-w-0 flex-1">
 								<CameraFeed
