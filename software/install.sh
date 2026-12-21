@@ -56,6 +56,7 @@ if [[ "$SKIP_APT" == "false" ]]; then
         curl ca-certificates \
         build-essential pkg-config \
         libgl1 libglib2.0-0 \
+        libcairo2-dev libgirepository1.0-dev gir1.2-glib-2.0 \
         lsof \
         v4l-utils \
         udev
@@ -120,7 +121,7 @@ fi
 ok "pnpm: $(pnpm --version)"
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 5. .env files with discovered repo paths
+# 5. .env file with discovered repo paths
 # ─────────────────────────────────────────────────────────────────────────────
 ENV_FILE="$SOFTWARE_DIR/.env"
 if [[ -f "$ENV_FILE" ]]; then
@@ -136,14 +137,8 @@ EOF
     ok ".env written"
 fi
 
-UI_ENV="$SOFTWARE_DIR/sorter/frontend/.env"
-if [[ ! -f "$UI_ENV" ]]; then
-    cp "$SOFTWARE_DIR/sorter/frontend/.env.example" "$UI_ENV"
-    ok "sorter/frontend/.env written"
-fi
-
 # ─────────────────────────────────────────────────────────────────────────────
-# 6. Python dependencies (slow on first run — uv fetches Python 3.13)
+# 6. Python dependencies (slow on first run — uv fetches Python 3.12)
 # ─────────────────────────────────────────────────────────────────────────────
 log "Running uv sync (this is the slow one on a clean install)..."
 ( cd "$SOFTWARE_DIR/sorter/backend" && uv sync )
