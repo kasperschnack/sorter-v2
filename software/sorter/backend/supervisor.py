@@ -95,8 +95,12 @@ class BackendSupervisor:
         self._start_backend(reason="initial start")
         self._health_thread.start()
 
-    def shutdown(self) -> None:
+    def request_shutdown(self) -> None:
+        """Prevent automatic child restarts as soon as shutdown is requested."""
         self._shutdown.set()
+
+    def shutdown(self) -> None:
+        self.request_shutdown()
         self._stop_backend(reason="supervisor shutdown")
 
     def status(self) -> dict[str, Any]:
@@ -555,7 +559,13 @@ def main() -> None:
     server = ThreadingHTTPServer((str(args.host), int(args.control_port)), _handler_factory(supervisor))
 
     def _shutdown(*_args: Any) -> None:
-        server.shutdown()
+        supervisor.request_shutdown()
+        # Signals run on the main thread, which also runs serve_forever().
+        # shutdown() waits for that loop to exit, so calling it here directly
+        # deadlocks the service until systemd's stop timeout kills it.
+        threading.Thread(
+            target=server.shutdown, daemon=True, name="supervisor-shutdown"
+        ).start()
 
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
