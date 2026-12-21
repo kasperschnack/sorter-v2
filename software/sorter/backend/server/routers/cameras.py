@@ -3402,6 +3402,9 @@ def _device_capturing_index(index: int):
 def camera_stream(index: int):
     """MJPEG thumbnail stream for a single camera by index.
 
+    Empty chunks during frame waits release the streaming worker and let
+    Starlette handle disconnects, including when the camera stays offline.
+
     Served from the running capture thread when the index is already owned by a
     role; only falls back to a direct device open when nothing else holds it.
     """
@@ -3423,6 +3426,7 @@ def camera_stream(index: int):
                 frame_obj = shared_device.latest_frame
                 if frame_obj is None or frame_obj.raw is None:
                     time.sleep(0.05)
+                    yield b""
                     continue
                 chunk = _encode_thumb(frame_obj.raw)
                 if chunk:
@@ -3893,6 +3897,9 @@ def camera_feed_by_role(
 ):
     """MJPEG stream for a camera role.
 
+    Frame waits yield empty chunks so each worker step is bounded and
+    disconnected clients cannot leave workers polling an offline camera.
+
     ``layer`` controls annotation: ``"annotated"`` (default) or ``"raw"``.
     The legacy ``annotated`` bool param is supported for backward compat.
     ``color_correct=false`` bypasses the color profile; falls back to the
@@ -4006,6 +4013,7 @@ def camera_feed_by_role(
                     )
                     if frame_obj is None:
                         time.sleep(0.05)
+                        yield b""
                         continue
                     frame_ts = frame_obj.timestamp
                     frame = frame_obj.raw
@@ -4018,6 +4026,7 @@ def camera_feed_by_role(
                         )
                 if last_frame_ts == frame_ts:
                     time.sleep(0.01)
+                    yield b""
                     continue
                 last_frame_ts = frame_ts
                 shared_state.gc_ref.runtime_stats.observePerfMs(
@@ -4061,9 +4070,11 @@ def camera_feed_by_role(
                     )
                     if frame_obj is None:
                         time.sleep(0.05)
+                        yield b""
                         continue
                     if last_frame_ts == frame_obj.timestamp:
                         time.sleep(0.01)
+                        yield b""
                         continue
                     last_frame_ts = frame_obj.timestamp
                     frame = (

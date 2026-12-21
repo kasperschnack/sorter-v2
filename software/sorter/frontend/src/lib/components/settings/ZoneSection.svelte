@@ -27,7 +27,7 @@
 		X
 	} from 'lucide-svelte';
 	import StreamControlsOverlay from '$lib/components/StreamControlsOverlay.svelte';
-	import { createEventDispatcher, onMount } from 'svelte';
+	import { createEventDispatcher, onDestroy, onMount } from 'svelte';
 
 	type Channel =
 		| 'second'
@@ -477,6 +477,24 @@
 	let calibrationHighlightByRole = $state<Partial<Record<CameraRole, CalibrationHighlight>>>({});
 	let detectionHighlightByRole = $state<Partial<Record<CameraRole, DetectionHighlight[]>>>({});
 	let feedRevision = $state(0);
+	let feedRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function reconnectCamera() {
+		if (feedRetryTimer !== null) {
+			clearTimeout(feedRetryTimer);
+			feedRetryTimer = null;
+		}
+		feedRevision += 1;
+	}
+
+	function scheduleFeedRetry() {
+		if (feedRetryTimer !== null) return;
+		feedRetryTimer = setTimeout(reconnectCamera, 2000);
+	}
+
+	onDestroy(() => {
+		if (feedRetryTimer !== null) clearTimeout(feedRetryTimer);
+	});
 	let reassignConfirm = $state<{
 		source: CameraSource;
 		targetRole: CameraRole;
@@ -1887,7 +1905,8 @@
 			layer: annotated ? 'annotated' : 'raw',
 			dashboard: dashboard ? '1' : '0',
 			color_correct: colorCorrect ? '1' : '0',
-			show_regions: showRegions ? '1' : '0'
+			show_regions: showRegions ? '1' : '0',
+			stream_retry: String(feedRevision)
 		});
 		return `${getBackendHttpBase()}/api/cameras/feed/${encodeURIComponent(role)}?${params.toString()}`;
 	}
@@ -4021,6 +4040,14 @@
 		</div>
 
 		<div class="ml-auto flex flex-wrap items-center gap-2">
+			<button
+				onclick={reconnectCamera}
+				disabled={!cameraConfigLoaded || currentAssignment() === null}
+				class="inline-flex cursor-pointer items-center gap-2 border border-border bg-bg px-3 py-1.5 text-sm text-text transition-colors hover:bg-bg/80 disabled:cursor-not-allowed disabled:opacity-50"
+			>
+				<RefreshCw size={15} />
+				<span>Reconnect Camera</span>
+			</button>
 			{#if wizardMode}
 				<button
 					onclick={saveAll}
@@ -4168,6 +4195,7 @@
 									style={feedImageStyle(currentChannel)}
 									onload={(event) =>
 										rememberPreviewImageSize(currentRole(currentChannel), event.currentTarget)}
+									onerror={scheduleFeedRetry}
 								/>
 								<div
 									class="pointer-events-none absolute"
