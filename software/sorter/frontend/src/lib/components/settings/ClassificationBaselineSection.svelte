@@ -203,7 +203,9 @@
 								typeof value?.label === 'string' &&
 								typeof value?.needs_baseline === 'boolean'
 						)
-						.filter((value: DetectionAlgorithmOption) => value.kind !== 'builtin')
+						.filter((value: DetectionAlgorithmOption) =>
+							value.kind !== 'builtin' || (scope === 'feeder' && value.id === 'mog2')
+						)
 				: [];
 			availableOpenrouterModels = Array.isArray(payload?.available_openrouter_models)
 				? payload.available_openrouter_models.filter(

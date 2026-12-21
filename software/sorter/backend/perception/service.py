@@ -31,7 +31,7 @@ from .capture import CaptureWorker
 from .channel import CHANNEL_REGISTRY, SECTION_DEG, ChannelDef, channelDefFromBlob
 from .inference import InferenceWorker, OnExitEdge
 from .overlay import renderFeedOverlay
-from .runtime import InferenceRuntime, RknnYoloRuntime
+from .runtime import InferenceRuntime, Mog2Runtime, RknnYoloRuntime
 from .state import ChannelState, EMPTY_STATE, LatestStateSlot
 
 
@@ -251,12 +251,15 @@ class PerceptionService:
                 runtime = self._runtimes.get(channel_id) if reuse_runtime else None
                 if runtime is None:
                     try:
-                        runtime = ctx.runtime_factory(
-                            model_path=gathered.model_path,
-                            imgsz=int(gathered.imgsz),
-                            core_mask_name=gathered.core_name,
-                            conf_threshold=gathered.conf,
-                        )
+                        if gathered.algorithm_id == "mog2":
+                            runtime = Mog2Runtime()
+                        else:
+                            runtime = ctx.runtime_factory(
+                                model_path=gathered.model_path,
+                                imgsz=int(gathered.imgsz),
+                                core_mask_name=gathered.core_name,
+                                conf_threshold=gathered.conf,
+                            )
                     except Exception as exc:
                         _log(ctx.gc, "warning",
                              f"[perception] channel {channel_id} ({gathered.role}) "
@@ -777,11 +780,11 @@ def _gather_channel(
     algorithm_id = disk.algo_by_channel.get(channel_id)
     if not algorithm_id:
         return None
-    model_info = ctx.model_path_lookup(algorithm_id)
+    model_info = (None, 0) if algorithm_id == "mog2" else ctx.model_path_lookup(algorithm_id)
     if model_info is None:
         return None
     model_path, imgsz = model_info
-    core_name = _core_for_channel(channel_id)
+    core_name = "CPU" if algorithm_id == "mog2" else _core_for_channel(channel_id)
     conf = float(ctx.resolved_conf.get(channel_id, 0.25))
     arc_entry = disk.arc_params.get(polygon_key) or disk.arc_params.get(angle_key)
     secondary_entry = disk.secondary_zones.get(polygon_key)
