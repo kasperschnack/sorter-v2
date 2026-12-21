@@ -53,6 +53,34 @@ class _Logger:
         return
 
 
+class BuildServoControllerTests(unittest.TestCase):
+    def test_missing_servo_board_allows_partial_hardware_setup(self) -> None:
+        board = SimpleNamespace(identity=SimpleNamespace(role="distribution"), servos=[])
+
+        controller = servo_controller.build_servo_controller(
+            SimpleNamespace(logger=_Logger()),
+            control_boards=[board],
+            servo_channel_config=[],
+            waveshare_config=None,
+            mcu_ports=[],
+        )
+
+        self.assertIsNone(controller)
+
+    def test_present_servo_board_still_initializes(self) -> None:
+        board = SimpleNamespace(identity=SimpleNamespace(role="distribution"), servos=[object()])
+
+        controller = servo_controller.build_servo_controller(
+            SimpleNamespace(logger=_Logger()),
+            control_boards=[board],
+            servo_channel_config=[],
+            waveshare_config=None,
+            mcu_ports=[],
+        )
+
+        self.assertIsInstance(controller, servo_controller.Pca9685ServoController)
+
+
 class WaveshareServoControllerTests(unittest.TestCase):
     def test_missing_trailing_assignments_are_treated_as_unassigned(self) -> None:
         controller = WaveshareServoController(

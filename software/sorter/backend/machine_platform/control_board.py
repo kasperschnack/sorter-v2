@@ -234,6 +234,9 @@ def discover_control_boards(
     last_init_failures: list[str] = []
     last_scan_summary: list[str] = []
     for attempt in range(1, attempts + 1):
+        if attempt > 1:
+            # A reconnect can change ttyACM numbers while discovery is retrying.
+            ports = MCUBus.enumerate_buses()
         attempt_buses: list[MCUBus] = []
         attempt_boards: list[SorterInterfaceControlBoard] = []
         attempt_open_failures: list[str] = []

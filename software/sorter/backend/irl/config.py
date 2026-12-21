@@ -1509,8 +1509,10 @@ def mkIRLInterface(config: IRLConfig, gc: GlobalConfig) -> IRLInterface:
             waveshare_config=waveshare_config,
             mcu_ports=mcu_ports,
         )
-        irl_interface.servos = irl_interface.servo_controller.create_layer_servos(
-            irl_interface.distribution_layout
+        irl_interface.servos = (
+            irl_interface.servo_controller.create_layer_servos(irl_interface.distribution_layout)
+            if irl_interface.servo_controller is not None
+            else []
         )
         for layer_index, servo in enumerate(irl_interface.servos):
             if not hasattr(servo, "set_preset_angles"):
