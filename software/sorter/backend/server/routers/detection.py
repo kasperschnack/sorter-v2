@@ -156,6 +156,28 @@ def _perception_debug_info(channel_id: int) -> Dict[str, Any]:
     return info
 
 
+@router.get("/api/perception/debug/scores/{channel_id}")
+def perception_debug_scores(channel_id: int) -> Dict[str, Any]:
+    """Inspect one cached inference without changing detection or running the model.
+
+    Compare cutoffs on individual in-channel detections before any C4 merges.
+    A merged piece has no single confidence score, so report its box separately.
+    """
+    info = _perception_debug_info(channel_id)
+    scores = info["score_by_bbox"]
+    return {
+        "channel_id": channel_id,
+        "frame_ts": info["frame"].timestamp,
+        "algorithm_id": info["algorithm_id"],
+        "conf_threshold": info["conf_threshold"],
+        "detections": [
+            {"bbox": box, "score": scores.get(box)}
+            for box in info["pre_merge_bboxes"]
+        ],
+        "on_channel_bboxes": info["on_channel_bboxes"],
+    }
+
+
 @router.get("/api/perception/debug/annotated/{channel_id}")
 def perception_debug_annotated(channel_id: int):
     """The PRODUCTION view: exactly what perception infers and decides on.

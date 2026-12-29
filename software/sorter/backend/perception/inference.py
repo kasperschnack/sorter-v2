@@ -697,6 +697,9 @@ class InferenceWorker:
                 self._latest_detections = detections
                 self._latest_debug = {
                     "raw_bboxes": raw_bboxes_full,
+                    # Preserve the detector's own scores, before a C4 merge can
+                    # replace several boxes with one unscored union.
+                    "score_by_bbox": score_by_bbox,
                     "on_channel_bboxes": list(bboxes),
                     # sv_bt_track_id per on-channel bbox, index-aligned to
                     # ``on_channel_bboxes`` (None for any not-yet-confirmed track),

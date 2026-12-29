@@ -1,15 +1,13 @@
 """Minimal inference-runtime abstraction for the perception package.
 
-Wraps the existing RKNN runtime in ``vision/ml/rknn.py`` so the
+Wraps the existing RKNN and ONNX processors so the
 ``InferenceWorker`` holds a direct, immutable runtime reference assigned
 at construction time. No role-string dispatch, no shared dict, no first-
 call build race.
 
 Concrete runtimes:
-- ``RknnYoloRuntime`` — production path on RK3588. Wraps
-  ``vision.ml.rknn.RknnYoloProcessor`` with a fixed core mask passed in
-  at construction. Each ``InferenceWorker`` owns one and only one of
-  these.
+- ``YoloRuntime`` — uses RKNN on the NPU or runs an ONNX artifact on
+  the CPU. Each ``InferenceWorker`` owns a separate processor.
 - ``Mog2Runtime`` — CPU foreground detection for machines without a Rockchip
   NPU. Uses an empty-scene background, with no neural model or network calls.
 - ``StubRuntime`` — test path on the Mac. Returns whatever bboxes the
@@ -24,6 +22,7 @@ no API surface that takes a runtime by string name.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Iterable, Optional, Protocol, Sequence, Tuple
 
 import numpy as np
@@ -51,13 +50,8 @@ class InferenceRuntime(Protocol):
         ...
 
 
-class RknnYoloRuntime:
-    """Thin adapter over ``vision.ml.rknn.RknnYoloProcessor``.
-
-    The RKNN core mask is fixed at construction; this object will only
-    ever run on that NPU core. There is no setter, no shared registry,
-    no role lookup.
-    """
+class YoloRuntime:
+    """Adapt a YOLO processor to the perception worker's detection interface."""
 
     __slots__ = (
         "_processor", "_core_mask_name", "_model_path", "_imgsz",
@@ -73,23 +67,23 @@ class RknnYoloRuntime:
         conf_threshold: float = 0.25,
         iou_threshold: float = 0.45,
     ) -> None:
-        # Imported lazily so the perception package is importable on a
-        # Mac dev box where rknnlite is unavailable. Only the production
-        # entry point (PerceptionService.build on the Pi) reaches this.
-        from vision.ml.rknn import RknnYoloProcessor
+        from vision.ml.factory import create_processor
 
-        self._core_mask_name = core_mask_name
+        runtime = "onnx" if Path(model_path).suffix.lower() == ".onnx" else "rknn"
+        self._core_mask_name = "CPU" if runtime == "onnx" else core_mask_name
         # Stashed for introspection (the perception-debug overlay stamps these).
         self._model_path = model_path
         self._imgsz = int(imgsz)
         self._conf_threshold = float(conf_threshold)
         self._iou_threshold = float(iou_threshold)
-        self._processor = RknnYoloProcessor(
+        self._processor = create_processor(
             model_path=model_path,
+            model_family="yolo",
+            runtime=runtime,
             imgsz=imgsz,
             conf_threshold=conf_threshold,
             iou_threshold=iou_threshold,
-            core_mask_name=core_mask_name,
+            rknn_core_mask_name=core_mask_name if runtime == "rknn" else None,
         )
 
     @property

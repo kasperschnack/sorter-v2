@@ -187,8 +187,10 @@ def test_three_workers_do_not_cross_outputs_when_run_concurrently() -> None:
     # Drop-arc bbox for C2, exit-arc bbox for C3, nothing for C4.
     def bbox_at(angle_deg: float) -> tuple[int, int, int, int]:
         rad = math.radians(angle_deg)
-        cx = 50.0 + 30.0 * math.cos(rad)
-        cy = 50.0 + 30.0 * math.sin(rad)
+        # A runtime sees the crop starting at (10, 10). The worker adds
+        # that origin back to the boxes it receives.
+        cx = 40.0 + 30.0 * math.cos(rad)
+        cy = 40.0 + 30.0 * math.sin(rad)
         return (int(cx - 5), int(cy - 5), int(cx + 5), int(cy + 5))
 
     runtimes = {

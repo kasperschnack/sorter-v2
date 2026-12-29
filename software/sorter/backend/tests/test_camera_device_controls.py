@@ -12,6 +12,7 @@ from vision.camera import (
     _is_macos_camera_index_available,
     _try_v4l2ctl_describe,
     _try_v4l2ctl_get_number,
+    apply_camera_device_settings,
     probe_camera_device_controls,
 )
 
@@ -259,6 +260,46 @@ class CameraDeviceControlsTests(unittest.TestCase):
             self.assertTrue(_bool_from_capture_value("auto_exposure", 3.0))
             self.assertFalse(_bool_from_capture_value("auto_exposure", 0.25))
             self.assertTrue(_bool_from_capture_value("auto_exposure", 0.75))
+
+    def test_explicit_linux_exposure_retries_native_menu_without_v4l2ctl(self) -> None:
+        for enabled, initial, expected in ((True, 1, [0.75, 3.0]), (False, 3, [0.25, 1.0])):
+            with self.subTest(enabled=enabled):
+                writes = []
+                def set_mode(prop, value):
+                    writes.append(value)
+                    if value in (1, 3):
+                        cap.mode = value
+                    return True
+
+                cap = SimpleNamespace(mode=initial, set=set_mode, get=lambda prop: cap.mode)
+                with (
+                    patch("vision.camera.platform.system", return_value="Linux"),
+                    patch("vision.camera._try_v4l2ctl_get_bool", return_value=None),
+                    patch("vision.camera._try_v4l2ctl_set", return_value=False),
+                ):
+                    result = apply_camera_device_settings(
+                        cap, {"auto_exposure": enabled}, source=4
+                    )
+                self.assertEqual(expected, writes)
+                self.assertEqual({"auto_exposure": enabled}, result)
+
+    def test_exposure_retry_skips_normalized_and_implicit_settings(self) -> None:
+        for readback, explicit, applied in ((0.75, True, True), (1.0, False, False)):
+            writes = []
+            cap = SimpleNamespace(
+                set=lambda prop, value: writes.append(value),
+                get=lambda prop: readback,
+            )
+            with (
+                patch("vision.camera.platform.system", return_value="Linux"),
+                patch("vision.camera._try_v4l2ctl_get_bool", return_value=None),
+                patch("vision.camera._try_v4l2ctl_set", return_value=False),
+            ):
+                result = apply_camera_device_settings(
+                    cap, {"auto_exposure": True}, source=4, explicit_settings=explicit
+                )
+            self.assertEqual([0.75], writes)
+            self.assertEqual({"auto_exposure": applied}, result)
 
     def test_linux_v4l2_numeric_readback(self) -> None:
         completed = SimpleNamespace(returncode=0, stdout="exposure_time_absolute: 200\n")

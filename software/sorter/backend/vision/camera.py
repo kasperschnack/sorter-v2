@@ -466,6 +466,7 @@ def apply_camera_device_settings(
     settings: dict[str, int | float | bool] | None,
     *,
     source: int | str | None = None,
+    explicit_settings: bool = True,
 ) -> dict[str, int | float | bool]:
     normalized = parseCameraDeviceSettingsForCapture(settings)
     macos_handled, macos_applied = _apply_macos_uvc_controls(source, normalized)
@@ -491,6 +492,13 @@ def apply_camera_device_settings(
                     # Trust the intent; don't let the wrong readback poison _device_settings.
                     applied[key] = value
                     continue
+                if key == "auto_exposure" and explicit_settings:
+                    # Some OpenCV builds take the V4L2 menu index directly.
+                    # On these, 0.75 rounds to 1 (manual). Retry an explicit
+                    # operator choice even if v4l2-ctl isn't installed. Keep
+                    # best-effort defaults unchanged for unconfigured cameras.
+                    cap.set(spec["prop"], 3.0 if value else 1.0)
+                    current = _read_capture_value(cap, spec, source=source)
             if current is not None:
                 applied[key] = current
             else:
@@ -1028,6 +1036,7 @@ class CaptureThread:
         # Re-apply after the first successful read so the settings actually stick.
         post_stream_settings: dict[str, int | float | bool] | None = None
         post_stream_source: int | None = None
+        explicit_settings = False
 
         while not self._stop_event.is_set():
             source, is_url, width, height, fps, fourcc = self._get_config_snapshot()
@@ -1125,11 +1134,13 @@ class CaptureThread:
                         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
                         cap.set(cv2.CAP_PROP_FPS, fps)
                         settings_to_apply = self.getDeviceSettings()
+                        explicit_settings = bool(settings_to_apply)
                         pre_settings = settings_to_apply or default_auto_camera_device_settings()
                         applied_device_settings = apply_camera_device_settings(
                             cap,
                             pre_settings,
                             source=source,
+                            explicit_settings=explicit_settings,
                         )
                         if applied_device_settings:
                             with self._device_settings_lock:
@@ -1170,7 +1181,8 @@ class CaptureThread:
                     with self._cap_lock:
                         if cap is not None:
                             applied = apply_camera_device_settings(
-                                cap, post_stream_settings, source=post_stream_source
+                                cap, post_stream_settings, source=post_stream_source,
+                                explicit_settings=explicit_settings,
                             )
                             if applied:
                                 with self._device_settings_lock:

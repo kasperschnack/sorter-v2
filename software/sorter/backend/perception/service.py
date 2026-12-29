@@ -31,7 +31,7 @@ from .capture import CaptureWorker
 from .channel import CHANNEL_REGISTRY, SECTION_DEG, ChannelDef, channelDefFromBlob
 from .inference import InferenceWorker, OnExitEdge
 from .overlay import renderFeedOverlay
-from .runtime import InferenceRuntime, Mog2Runtime, RknnYoloRuntime
+from .runtime import InferenceRuntime, Mog2Runtime, YoloRuntime
 from .state import ChannelState, EMPTY_STATE, LatestStateSlot
 
 
@@ -568,6 +568,8 @@ class PerceptionService:
             "iou_threshold": getattr(runtime, "iou_threshold", None),
             "core_mask_name": getattr(runtime, "core_mask_name", None),
             "raw_bboxes": debug.get("raw_bboxes") or [],
+            "score_by_bbox": debug.get("score_by_bbox") or {},
+            "pre_merge_bboxes": debug.get("pre_merge_bboxes") or [],
             "on_channel_bboxes": debug.get("on_channel_bboxes") or [],
             # sv_bt_track_id per on-channel bbox, index-aligned to on_channel_bboxes.
             "on_channel_track_ids": debug.get("on_channel_track_ids") or [],
@@ -784,7 +786,8 @@ def _gather_channel(
     if model_info is None:
         return None
     model_path, imgsz = model_info
-    core_name = "CPU" if algorithm_id == "mog2" else _core_for_channel(channel_id)
+    use_cpu = algorithm_id == "mog2" or str(model_path).lower().endswith(".onnx")
+    core_name = "CPU" if use_cpu else _core_for_channel(channel_id)
     conf = float(ctx.resolved_conf.get(channel_id, 0.25))
     arc_entry = disk.arc_params.get(polygon_key) or disk.arc_params.get(angle_key)
     secondary_entry = disk.secondary_zones.get(polygon_key)
@@ -832,7 +835,7 @@ def build(
     irl_config: Any,
     camera_service: Any,
     model_path_lookup,                  # callable: algorithm_id -> (model_path, imgsz) or None
-    runtime_factory=RknnYoloRuntime,    # injectable for tests
+    runtime_factory=YoloRuntime,    # injectable for tests
     conf_thresholds: Optional[Dict[int, float]] = None,
     on_c3_exit_edge: Optional[OnExitEdge] = None,
 ) -> PerceptionService:

@@ -12,6 +12,9 @@ function originForPort(port: number): string {
 }
 
 export function getBackendHttpBase(): string {
+	if (import.meta.env.SORTER_UI_PROXY && typeof window !== 'undefined') {
+		return window.location.origin;
+	}
 	return originForPort(BACKEND_PORT);
 }
 
@@ -60,6 +63,15 @@ export function supervisorHttpBaseUrlFromBackendHttpBaseUrl(
 	if (!backendBaseUrl) return null;
 	try {
 		const parsed = new URL(backendBaseUrl);
+		// The dashboard proxy only forwards the application API. The supervisor
+		// stays local to the controller.
+		if (
+			import.meta.env.SORTER_UI_PROXY &&
+			typeof window !== 'undefined' &&
+			parsed.origin === window.location.origin
+		) {
+			return null;
+		}
 		parsed.port = String(SUPERVISOR_PORT);
 		return parsed.toString().replace(/\/+$/, '');
 	} catch {
@@ -143,7 +155,9 @@ export async function probeBackendConnection(
 				lastCrashOutput: null
 			};
 		}
-		console.warn(`[backend] /health probe returned non-ok status ${response.status} for ${backendBaseUrl}/health`);
+		console.warn(
+			`[backend] /health probe returned non-ok status ${response.status} for ${backendBaseUrl}/health`
+		);
 	} catch (err) {
 		console.warn(`[backend] /health probe failed for ${backendBaseUrl}/health:`, err);
 		// Try supervisor next.
@@ -171,7 +185,10 @@ export async function probeBackendConnection(
 				};
 			}
 		} catch (err) {
-			console.warn(`[backend] supervisor probe failed for ${supervisorBaseUrl}/api/supervisor/status:`, err);
+			console.warn(
+				`[backend] supervisor probe failed for ${supervisorBaseUrl}/api/supervisor/status:`,
+				err
+			);
 			// Supervisor unavailable too.
 		}
 	}
@@ -217,4 +234,3 @@ export async function waitForBackend(
 
 	return false;
 }
-
